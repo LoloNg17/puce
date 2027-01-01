@@ -356,6 +356,9 @@ button.cell:hover { background: var(--tint); }
 #period .sw:checked { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 5px var(--accent); }
 #period .acts .bad { margin-right: auto; }
 
+body > .broken { margin: 20vh 0 16px; max-width: 420px; }
+body:has(> .broken) { flex-direction: column; align-items: center; padding: 0 20px; }
+
 /* Page partagée : lecture seule */
 .reader #side, .reader #add, .reader .goal, .reader #add-folder, .reader #empty, .reader .more, .reader #burger, .reader #burger-find, .reader #back, .reader figure button { display: none !important; }
 .reader .text { cursor: auto; }

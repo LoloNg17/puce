@@ -1,4 +1,5 @@
 'use strict';
+const BUILD = '6bed496e49', PAGE = document.currentScript.src.split('?v=')[1];
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -50,6 +51,7 @@ async function flush() {
     for (const id of common) base.has(id) ? b.put(base.get(id), id) : b.delete(id);
     m.put(since, 'since'); m.put(owner, 'owner'); m.put(2, 'format');
     m.put(rev = uid(), 'rev');
+    t.commit?.(); // sans attendre : la page est peut-être en train de se fermer
     await finished(t);
   } catch (e) {
     batch.forEach(id => dirty.add(id)); common.forEach(id => dirtyBase.add(id));
@@ -1377,13 +1379,31 @@ addEventListener('hashchange', () => {
 });
 addEventListener('focus', () => { if (db) refresh(); });
 addEventListener('blur', () => { if (db) flush(); });
-addEventListener('pagehide', () => { if (db) flush(); });
+for (const quit of ['beforeunload', 'pagehide']) addEventListener(quit, () => { if (db) flush(); });
+document.addEventListener('visibilitychange', () => { if (db && document.hidden) flush(); });
 
 function paintTheme(t) {
   document.documentElement.dataset.theme = t;
   $('meta[name=theme-color]').content = t === 'dark' ? '#1b1933' : '#ffffff';
 }
-addEventListener('DOMContentLoaded', async () => {
+// Une page restée en mémoire peut recevoir des scripts plus récents qu'elle : on repart d'une page neuve.
+async function renew() {
+  if (Date.now() - sessionStorage.getItem('puce.renew') < 20000) return false;
+  sessionStorage.setItem('puce.renew', Date.now());
+  try { if (!(await fetch('./?' + BUILD, { cache: 'reload' })).ok) return false; } catch { return false; }
+  for (const k of await caches?.keys() || []) await caches.delete(k);
+  location.reload();
+  return true;
+}
+function broken(e) { // mieux vaut un message clair qu'une page vide où l'on écrirait
+  console.error(e);
+  const b = el('button', 'solid', 'Recharger');
+  b.onclick = () => location.reload();
+  document.body.replaceChildren(el('p', 'broken', 'Puce n\'a pas pu s\'ouvrir correctement. Tes notes sont en sécurité : recharge la page une fois en ligne.'), b);
+}
+addEventListener('DOMContentLoaded', () => start().catch(broken));
+async function start() {
+  if (PAGE !== BUILD) { if (!await renew()) throw Error(`page ${PAGE}, scripts ${BUILD}`); return; }
   paintTheme(localStorage.getItem('puce.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   fitScreen();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.warn);
@@ -1405,4 +1425,4 @@ addEventListener('DOMContentLoaded', async () => {
   await sweepImages();
   go([at.id, localStorage.getItem('puce.last')].find(id => N(id)) || N(ROOT).kids[0] || ROOT);
   startSync();
-});
+}
