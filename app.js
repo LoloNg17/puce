@@ -48,7 +48,7 @@ async function flush() {
     const t = db.transaction(['nodes', 'base', 'meta'], 'readwrite'), s = t.objectStore('nodes'), b = t.objectStore('base'), m = t.objectStore('meta');
     for (const id of batch) N(id) ? s.put(N(id), id) : s.delete(id);
     for (const id of common) base.has(id) ? b.put(base.get(id), id) : b.delete(id);
-    m.put(since, 'since'); m.put(owner, 'owner');
+    m.put(since, 'since'); m.put(owner, 'owner'); m.put(2, 'format');
     m.put(rev = uid(), 'rev');
     await finished(t);
   } catch (e) {
@@ -59,11 +59,13 @@ async function flush() {
 }
 async function load() {
   const t = db.transaction(['nodes', 'base', 'meta']), b = t.objectStore('base'), m = t.objectStore('meta');
-  const [all, ids, common, r, from, who] = await Promise.all([wait(t.objectStore('nodes').getAll()), wait(b.getAllKeys()), wait(b.getAll()), wait(m.get('rev')), wait(m.get('since')), wait(m.get('owner'))]);
+  const [all, ids, common, r, from, who, format] = await Promise.all([wait(t.objectStore('nodes').getAll()), wait(b.getAllKeys()), wait(b.getAll()), wait(m.get('rev')), wait(m.get('since')), wait(m.get('owner')), wait(m.get('format'))]);
   nodes.clear(); base.clear();
   for (const n of all) nodes.set(n.id, n);
   ids.forEach((id, i) => base.set(id, common[i]));
   rev = r; since = from || 0; owner = who || null;
+  // Notes reçues par une version qui ignorait les dossiers : on relit tout le serveur une fois.
+  if (format !== 2) { since = 0; base.forEach((b, id) => { if (b.rev) { b.rev = -1; dirtyBase.add(id); } }); }
   titles = null;
   audit();
 }
@@ -1304,7 +1306,7 @@ async function restore(data) {
   s.clear(); p.clear(); t.objectStore('sent').clear();
   clean.forEach(n => s.put(n, n.id));
   pics.forEach(([id, blob]) => p.put({ blob }, id));
-  t.objectStore('meta').put(uid(), 'rev');
+  t.objectStore('meta').put(uid(), 'rev'); t.objectStore('meta').put(2, 'format');
   await finished(t);
   urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
   await load();

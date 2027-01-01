@@ -33,6 +33,10 @@ try {
   const b4 = await tree(pc); await menu(pc, 'Travail', 'Supprimer'); await b.sleep(100); ok('confirmation', (await pc.run(`return $('#ask').open&&$('#ask p').textContent`)) === 'Supprimer le dossier « Travail » et ses 3 documents ?', await pc.run(`return $('#ask p').textContent`));
   await pc.run(`$('#ask .solid').click()`); await b.sleep(150); ok('supprimé', !(await tree(pc)).includes('Travail')); await pc.run(`undo()`); ok('annulé', await tree(pc) === b4, await tree(pc));
   const link = await pc.run(`openShare([...nodes.values()].find(n=>n.text==='Travail').id); await setShare(true); return $('#link').value`), ami = await b.device(link); ok('dossier partagé lisible', await ami.run(`const n=document.querySelectorAll('#box .doc').length; [...document.querySelectorAll('#box .doc')].find(x=>x.textContent.includes('Projets')).click(); return n===2 && title(cur).includes('Projets')`), await ami.run(`return $('#page').innerText`));
+  // appareil resté sur l'ancienne version : il a reçu les notes sans l'information « dossier »
+  await pc.run(`await setShare(false); await syncNow()`); await sync(tel);
+  await tel.run(`await flush(); nodes.forEach((n,id)=>{delete n.folder; dirty.add(id)}); base.forEach((x,id)=>{if(x.n) delete x.n.folder; dirtyBase.add(id)}); await flush(); const t=db.transaction('meta','readwrite'); t.objectStore('meta').delete('format'); await finished(t)`);
+  await tel.reload(); await sync(tel, pc, tel); ok('dossiers retrouvés après mise à jour', await tree(tel) === await tree(pc) && (await tree(tel)).includes('["Travail"'), [await tree(tel), await tree(pc)]);
   ok('aucune erreur', !b.logs.length, b.logs);
 } catch (e) { bad++; console.log('ERREUR', e.message); }
 console.log(bad ? bad + ' échec(s)' : 'tout est bon'); await b.close(); process.exit(bad ? 1 : 0);
