@@ -5,7 +5,7 @@
 const cloud = typeof CLOUD === 'object' && window.supabase
   ? supabase.createClient(CLOUD.url, CLOUD.key, { auth: { storageKey: 'puce.auth' } }) : null;
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-const core = n => n ? JSON.stringify([n.up, n.kids, n.text, n.fold, n.done, n.imgs, Object.entries(n.links).sort()]) : '';
+const core = n => n ? JSON.stringify([n.up, n.kids, n.text, n.fold, n.done, !!n.folder, n.imgs, Object.entries(n.links).sort()]) : '';
 const unsynced = new Set();
 function audit() { // ce qui diffère de la dernière version commune
   unsynced.clear();
@@ -18,8 +18,8 @@ function pending() {
     const n = N(id), b = base.get(id);
     if (core(n) === core(b?.n) && (b?.rev || !n)) { unsynced.delete(id); continue; }
     if (!n) { items.push({ id, base: b.rev, deleted: true }); continue; }
-    const { up, kids, text, fold, done, imgs, links, at } = n;
-    items.push({ id, up, base: b?.rev || 0, data: { kids, text, fold, done, imgs, links, at } });
+    const { up, kids, text, fold, done, folder, imgs, links, at } = n;
+    items.push({ id, up, base: b?.rev || 0, data: { kids, text, fold, done, folder: !!folder, imgs, links, at } });
   }
   return items;
 }
@@ -42,7 +42,7 @@ function merge(b, mine, theirs, clash) {
   if (!mine) return b && same(body(b), body(theirs)) ? null : theirs;
   b ||= blank({ text: null, up: undefined });
   const out = copy(theirs);
-  for (const k of ['up', 'fold', 'done']) if (mine[k] !== b[k]) out[k] = mine[k];
+  for (const k of ['up', 'fold', 'done', 'folder']) if ((mine[k] ?? false) !== (b[k] ?? false)) out[k] = mine[k];
   out.kids = [...mergeList(b.kids, mine.kids, theirs.kids)];
   out.imgs = [...mergeList(b.imgs, mine.imgs, theirs.imgs)];
   out.links = { ...theirs.links, ...mine.links };
@@ -75,7 +75,7 @@ function heal() {
 }
 const fromRow = r => {
   const d = r.data || {}, list = x => Array.isArray(x) ? x.map(String) : [];
-  return blank({ id: r.id, up: r.up, text: String(d.text ?? ''), kids: list(d.kids), imgs: list(d.imgs), links: { ...d.links }, fold: !!d.fold, done: !!d.done, at: +d.at || 0 });
+  return blank({ id: r.id, up: r.up, text: String(d.text ?? ''), kids: list(d.kids), imgs: list(d.imgs), links: { ...d.links }, fold: !!d.fold, done: !!d.done, folder: !!d.folder, at: +d.at || 0 });
 };
 function absorb(rows, upTo) {
   const at = caret(), last = new Map(rows.map(r => [r.id, r])), changed = new Set(), clash = [];

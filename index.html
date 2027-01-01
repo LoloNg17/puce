@@ -21,6 +21,7 @@
   <button class="find" data-do="search">Rechercher <kbd>Ctrl K</kbd></button>
   <nav id="docs"></nav>
   <button class="quiet" data-do="new-doc">+ Nouveau document</button>
+  <button class="quiet" data-do="new-folder">+ Nouveau dossier</button>
   <div class="foot">
     <button id="sync" data-do="account" data-state="off">Synchroniser mes appareils</button>
     <button class="quiet" data-do="import">Importer…</button>
@@ -42,7 +43,10 @@
   <article id="page">
     <div id="title" class="row"><div class="body"><div class="text"></div><div class="imgs"></div></div></div>
     <div id="list" class="kids"></div>
+    <div id="box"></div>
+    <p id="empty" hidden>Ce dossier est vide. Crée un document ou glisses-en un ici depuis le panneau.</p>
     <button id="add" data-do="add">+ Ajouter une puce</button>
+    <button id="add-folder" data-do="new-folder" hidden>+ Nouveau dossier</button>
     <section id="back" hidden><h2>Mentionné dans</h2><div></div></section>
   </article>
 </main>

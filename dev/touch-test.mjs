@@ -5,7 +5,7 @@ const shape = () => d.run(`const s=id=>N(id).kids.map(k=>N(k).kids.length?[N(k).
 const on = () => d.run(`return document.activeElement===ta`), S = process.env.SHOTS;
 await d.shot(S + '/t1.png');
 await d.tapOn('#burger'); await b.sleep(300); await d.shot(S + '/t2.png');
-await d.tapOn('.doc:nth-child(3)'); await b.sleep(300); ok('Inbox ouverte', (await d.run(`return title(cur)`)).includes('Inbox') && await d.run(`return !document.body.classList.contains('side-open')`));
+await d.tapOn('#docs .item:nth-child(3) .doc'); await b.sleep(300); ok('Inbox ouverte', (await d.run(`return title(cur)`)).includes('Inbox') && await d.run(`return !document.body.classList.contains('side-open')`));
 await d.tapOn('#list .text'); ok('édition au doigt', await on()); await d.insert('Courses'); await d.key('Enter'); await d.insert('pain'); ok('saisie', await shape() === '["Courses","pain"]', await shape());
 await d.tapOn('[data-key=in]'); ok('décaler, clavier gardé', await shape() === '[["Courses",["pain"]]]' && await on(), await shape());
 await d.run(`const e=new InputEvent('beforeinput',{inputType:'insertLineBreak',bubbles:true,cancelable:true}); ta.dispatchEvent(e)`); await d.insert('lait'); ok('Entrée façon Android', await shape() === '[["Courses",["pain","lait"]]]', await shape());

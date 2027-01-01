@@ -10,11 +10,11 @@ const uid = () => [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toSt
 
 /* ───────── Données ─────────
    Tout est une puce : { id, up, kids, text, fold, done, imgs, links, at }.
-   Les documents sont les enfants de ROOT. links associe le libellé d'un [[lien]] à l'id visé. */
+   Les documents et dossiers sont les enfants de ROOT ou d'un dossier (folder). links associe le libellé d'un [[lien]] à l'id visé. */
 const ROOT = 'root';
 const nodes = new Map();
 const N = id => nodes.get(id);
-const blank = p => ({ up: null, kids: [], text: '', fold: false, done: false, imgs: [], links: {}, at: Date.now(), ...p });
+const blank = p => ({ up: null, kids: [], text: '', fold: false, done: false, folder: false, imgs: [], links: {}, at: Date.now(), ...p });
 const copy = n => n && { ...n, kids: [...n.kids], imgs: [...n.imgs], links: { ...n.links } };
 
 /* ───────── Stockage (IndexedDB) ───────── */
@@ -136,6 +136,9 @@ const undo = () => travel(past, future, 'before', 'from');
 const redo = () => travel(future, past, 'after', 'to');
 
 /* ───────── Arbre ───────── */
+const isBox = id => id === ROOT || !!N(id)?.folder; // contient des documents
+const isDoc = id => id !== ROOT && isBox(N(id).up); // document ou dossier
+const boxOf = id => path(id).reverse().find(isBox);
 const index = id => N(N(id).up).kids.indexOf(id);
 const path = id => { const p = []; for (let i = id; i; i = N(i)?.up) p.unshift(i); return p; };
 const inside = (id, top) => path(id).includes(top);
@@ -148,6 +151,7 @@ function remove(id) {
 // Puces visibles sous la vue courante, avec leur profondeur.
 function visible() {
   const out = [];
+  if (isBox(cur)) return out;
   (function walk(id, d) { for (const k of N(id).kids) { out.push({ id: k, d }); if (!N(k).fold) walk(k, d + 1); } })(cur, 1);
   return out;
 }
@@ -157,7 +161,7 @@ function neighbor(id, step) {
   return all[all.indexOf(id) + step];
 }
 // Branche détachée, pour copier, coller et importer.
-const toSpec = id => { const { text, done, fold, imgs, links, kids } = copy(N(id)); return { text, done, fold, imgs, links, kids: kids.map(toSpec) }; };
+const toSpec = id => { const { text, done, fold, folder, imgs, links, kids } = copy(N(id)); return { text, done, fold, folder, imgs, links, kids: kids.map(toSpec) }; };
 function fromSpec(spec, up, i) {
   const { kids = [], ...rest } = spec;
   const id = create({ ...rest, imgs: [...rest.imgs || []], links: { ...rest.links }, up });
@@ -355,7 +359,7 @@ function render() {
   busy = true;
   if (cur === ROOT) { titleRow.text.textContent = 'Mes notes'; titleRow.imgs.replaceChildren(); titleRow.sig = titleRow.pics = null; }
   else fill(titleRow, cur);
-  sync(list, N(cur).kids);
+  sync(list, isBox(cur) ? [] : N(cur).kids);
   for (const [id, r] of rows) if (!r.node.isConnected) rows.delete(id);
   drawFrame();
   const picked = sel ? new Set(range()) : null;
@@ -366,12 +370,17 @@ function render() {
 }
 // Panneau, fil d'Ariane, rétroliens.
 function drawFrame() {
-  const doc = path(cur)[1];
-  $('#docs').replaceChildren(docButton(ROOT, cur === ROOT), ...N(ROOT).kids.map(id => docButton(id, id === doc)));
+  const here = path(cur), on = here.find(i => i !== ROOT && N(i).folder && N(i).fold && i !== cur) || here.filter(i => i === ROOT || isDoc(i)).at(-1);
+  const tree = (ids, depth) => ids.flatMap(id => [docRow(id, depth, id === on), ...(N(id).folder && !N(id).fold ? tree(N(id).kids, depth + 1) : [])]);
+  $('#docs').replaceChildren(docRow(ROOT, 0, on === ROOT), ...tree(N(ROOT).kids, 0));
+  const box = isBox(cur);
+  $('#box').replaceChildren(...(box ? N(cur).kids.map(id => docRow(id, 0, false)) : []));
+  $('#empty').hidden = !box || N(cur).kids.length > 0;
+  $('#add-folder').hidden = !box;
   $('#crumbs').replaceChildren(...path(cur).slice(reader ? 1 : 0, -1).map(id => { const b = el('button', '', title(id)); b.dataset.go = id; return b; }));
   $('#chip').hidden = !sharedFrom(cur);
   document.title = cur === ROOT ? 'Puce' : title(cur) + ' | Puce';
-  $('#add').textContent = cur === ROOT ? '+ Ajouter un document' : '+ Ajouter une puce';
+  $('#add').textContent = box ? '+ Nouveau document' : '+ Ajouter une puce';
   const back = [];
   if (cur !== ROOT) nodes.forEach((n, id) => {
     if (id !== cur && n.text.includes('[[')) for (const m of n.text.matchAll(REF)) if (resolve(n, m[1]) === cur) { back.push(id); break; }
@@ -379,12 +388,26 @@ function drawFrame() {
   $('#back').hidden = !back.length;
   $('#back div').replaceChildren(...back.map(id => { const b = el('button', '', title(id)); b.dataset.show = id; b.append(el('small', '', trail(id))); return b; }));
 }
-function docButton(id, on) {
-  const b = el('button', 'doc' + (on ? ' on' : ''), title(id));
+// Une ligne du panneau ou de la page d'un dossier.
+const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5h6l2 2.5h9v9.5h-17z"/></svg>';
+function docRow(id, depth, on) {
+  const row = el('div', 'item' + (on ? ' on' : '')), b = el('button', 'doc', title(id)), n = N(id);
+  row.style.setProperty('--depth', depth);
   b.dataset.go = id;
   if (on) b.setAttribute('aria-current', 'page');
-  return b;
+  if (n.folder) {
+    b.insertAdjacentHTML('afterbegin', FOLDER);
+    const t = el('button', 'twist');
+    t.dataset.twist = id;
+    t.setAttribute('aria-label', n.fold ? 'Déplier le dossier' : 'Replier le dossier');
+    t.setAttribute('aria-expanded', !n.fold);
+    row.append(t);
+  }
+  row.append(b);
+  if (id !== ROOT && !reader) { const m = el('button', 'more', '•••'); m.dataset.docmenu = id; m.setAttribute('aria-label', 'Actions sur ' + title(id)); row.append(m); }
+  return row;
 }
+function twist(id, shut = !N(id).fold) { N(id).fold = shut; if (!reader) save([id]); render(); }
 function go(id) {
   if (!N(id)) id = ROOT;
   cur = id; active = null; sel = null;
@@ -401,7 +424,7 @@ function go(id) {
 // Montre une puce dans son contexte : on l'ouvre si elle a un contenu, sinon on ouvre son parent.
 function show(id) {
   const n = N(id);
-  if (n.up === ROOT || n.kids.length) return go(id);
+  if (isDoc(id) || n.kids.length) return go(id);
   go(n.up);
   const x = rows.get(id).node;
   x.scrollIntoView({ block: 'center' });
@@ -455,7 +478,7 @@ ta.addEventListener('input', () => {
   const id = active;
   change(() => { touch(id).text = ta.value; }, 'type ' + id);
   paint();
-  if (id === cur || N(id).up === ROOT) drawFrame();
+  if (id === cur || isDoc(id)) drawFrame();
   suggest();
 });
 // Les claviers tactiles n'envoient pas toujours les touches : on intercepte aussi l'effet demandé.
@@ -540,13 +563,14 @@ function drop(ids) {
   if (many) toast(ids.length > 1 ? `${ids.length} puces supprimées` : 'Supprimé', 'Annuler', undo);
 }
 function moveTo(ids) {
-  const at = caret();
-  openPalette('Déplacer vers…', id => !ids.some(i => inside(id, i)) && id !== N(ids[0]).up, target => {
-    if (ids.some(i => inside(cur, i))) go(N(ids[0]).up);
+  const at = caret(), doc = isDoc(ids[0]), boxes = doc && [ROOT, ...[...nodes.keys()].filter(i => i !== ROOT && N(i).folder)].filter(i => i !== N(ids[0]).up && !ids.some(x => inside(i, x)));
+  if (doc && !boxes.length) return toast("Crée d'abord un dossier où le ranger.");
+  openPalette('Déplacer vers…', id => !ids.some(i => inside(id, i)) && id !== N(ids[0]).up && !N(id).folder, target => {
+    if (!doc && ids.some(i => inside(cur, i))) go(N(ids[0]).up);
     sel = null; active = null;
-    change(() => ids.forEach(i => { detach(i); attach(i, target, N(target).kids.length); }));
+    change(() => ids.forEach(i => { detach(i); attach(i, target, N(target).kids.length); if (N(target).fold) touch(target).fold = false; }));
     toast(`Déplacé dans ${title(target)}`, 'Annuler', undo);
-  }, at);
+  }, at, '', boxes);
 }
 // Fusionne la puce id à la fin de la puce p, juste au-dessus d'elle.
 function join(p, id) {
@@ -570,6 +594,7 @@ function join(p, id) {
 const openFence = (text, pos) => (text.slice(0, pos).match(/```/g) || []).length % 2 === 1;
 
 function enter() {
+  if (isBox(cur)) return leave();
   const id = active, n = N(id), s = ta.selectionStart, e = ta.selectionEnd, text = n.text;
   if (openFence(text, s)) {
     const open = !text.slice(e).includes('```');
@@ -858,6 +883,7 @@ async function shrink(file) {
 }
 async function addImages(files, id) {
   if (reader) return;
+  if (isBox(id || cur)) return toast("Ouvre d'abord un document pour y mettre l'image.");
   const ids = [];
   try { files = await Promise.all(files.map(shrink)); }
   catch (e) { console.error(e); return toast("Ce format d'image n'est pas lisible ici. Essaie en JPEG ou en PNG."); }
@@ -893,8 +919,8 @@ const lower = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 function find(q, ok = () => true, max = 40) {
   const words = lower(q).split(/\s+/).filter(Boolean);
   if (!words.length) {
-    const docs = N(ROOT).kids.filter(ok);
-    const recent = [...nodes.values()].filter(n => n.id !== ROOT && n.up !== ROOT && n.text && ok(n.id)).sort((a, b) => b.at - a.at);
+    const docs = [...nodes.keys()].filter(i => i !== ROOT && isDoc(i) && !N(i).folder && ok(i));
+    const recent = [...nodes.values()].filter(n => n.id !== ROOT && !isDoc(n.id) && n.text && ok(n.id)).sort((a, b) => b.at - a.at);
     return [...docs, ...recent.map(n => n.id)].slice(0, Math.min(max, docs.length + 6));
   }
   const hits = [];
@@ -902,7 +928,7 @@ function find(q, ok = () => true, max = 40) {
     if (id === ROOT || !ok(id)) return;
     const t = lower(plain(id));
     if (!words.every(w => t.includes(w))) return;
-    hits.push({ id, score: (n.up === ROOT ? 4 : 0) + (t.startsWith(words[0]) ? 2 : 0) + (n.kids.length ? 1 : 0), at: n.at });
+    hits.push({ id, score: (isDoc(id) ? 4 : 0) + (t.startsWith(words[0]) ? 2 : 0) + (n.kids.length ? 1 : 0), at: n.at });
   });
   return hits.sort((a, b) => b.score - a.score || b.at - a.at).slice(0, max).map(h => h.id);
 }
@@ -925,8 +951,8 @@ function marked(text, q) {
   return out;
 }
 let pal = null;
-function openPalette(hint, ok, done, back, q = '') {
-  pal = { ok, done, back, i: 0, hits: [] };
+function openPalette(hint, ok, done, back, q = '', among) {
+  pal = { ok, done, back, among, i: 0, hits: [] };
   const box = $('#q');
   box.placeholder = hint; box.value = q;
   hidePops();
@@ -937,11 +963,11 @@ function openPalette(hint, ok, done, back, q = '') {
 const search = q => openPalette('Rechercher dans tes notes', undefined, show, caret(), typeof q === 'string' ? q : '');
 function listHits() {
   const q = $('#q').value;
-  pal.hits = find(q, pal.ok); pal.i = 0;
+  pal.hits = pal.among ? pal.among.filter(i => lower(title(i)).includes(lower(q.trim()))) : find(q, pal.ok); pal.i = 0;
   const box = $('#hits');
   if (!pal.hits.length) return box.replaceChildren(el('p', '', `Aucune note ne contient « ${q.trim()} ».`));
   box.replaceChildren(...pal.hits.map((id, i) => {
-    const b = el('button', i ? '' : 'pick'), text = plain(id).replace(/\s+/g, ' ').trim() || title(id), w = lower(q).split(/\s+/)[0], at = w ? lower(text).indexOf(w) : 0;
+    const b = el('button', i ? '' : 'pick'), text = (id === ROOT ? '' : plain(id).replace(/\s+/g, ' ').trim()) || title(id), w = lower(q).split(/\s+/)[0], at = w ? lower(text).indexOf(w) : 0;
     const from = at > 70 ? at - 40 : 0;
     b.dataset.hit = i; b.tabIndex = -1;
     b.append(from ? '…' : '', marked(text.slice(from, from + 150), q));
@@ -1014,8 +1040,8 @@ const actions = {
   help: () => $('#help').showModal(),
   import: importFiles, opml: exportOpml, backup,
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; paintTheme(t); localStorage.setItem('puce.theme', t); },
-  'new-doc': newDoc,
-  add: () => cur === ROOT ? newDoc() : change(() => { const k = N(cur).kids.at(-1), n = k && N(k); return [n && !n.text && !n.imgs.length && !n.kids.length ? k : create0(cur)]; }),
+  'new-doc': () => newDoc(boxOf(cur)), 'new-folder': () => newDoc(boxOf(cur), true),
+  add: () => isBox(cur) ? newDoc(cur) : change(() => { const k = N(cur).kids.at(-1), n = k && N(k); return [n && !n.text && !n.imgs.length && !n.kids.length ? k : create0(cur)]; }),
 };
 const keyActions = {
   out: () => active !== cur && indent([active], true), in: () => active !== cur && indent([active]),
@@ -1026,7 +1052,7 @@ const keyActions = {
   pic: async () => { const id = active, f = await chooseFiles('image/*', true); if (f.length) addImages(f, id); },
   undo,
 };
-function newDoc() { let id; change(() => { id = create0(ROOT); }); go(id); edit(id, 0); }
+function newDoc(up = ROOT, folder = false) { let id; change(() => { id = fromSpec({ text: '', folder }, up); if (N(up).fold) touch(up).fold = false; }); go(id); edit(id, 0); }
 
 let dragged = false;
 document.addEventListener('click', e => {
@@ -1037,7 +1063,13 @@ document.addEventListener('click', e => {
     if (d.do) return actions[d.do]();
     if (d.close != null) return b.closest('dialog').close();
     if (d.key) return active && keyActions[d.key]();
-    if (d.go) { e.preventDefault(); return go(d.go); }
+    if (d.twist) return twist(d.twist);
+    if (d.docmenu) return openMenu([d.docmenu], b.getBoundingClientRect());
+    if (d.go) {
+      e.preventDefault();
+      if (d.go !== ROOT && N(d.go)?.folder && N(d.go).fold) twist(d.go, false);
+      return go(d.go);
+    }
     if (d.show) return show(d.show);
     if (d.hl != null) return highlight(d.hl);
     if (d.wrap) return wrap(d.wrap);
@@ -1066,14 +1098,22 @@ function openMenu(ids, r) {
   const n = N(ids[0]), menu = $('#menu'), item = (label, fn, cls) => { const b = el('button', cls, label); b.onclick = () => { menu.hidden = true; fn(); }; return b; };
   const at = ids[0];
   hidePops();
-  menu.replaceChildren(
+  const doc = isDoc(at);
+  menu.replaceChildren(...[
     item('Ouvrir', () => go(at)),
-    item(n.done ? 'Décocher' : 'Cocher', () => check(ids)),
-    item('Ajouter une image…', async () => { const f = await chooseFiles('image/*', true); if (f.length) addImages(f, at); }),
-    ...(n.up === ROOT ? [] : [item('Déplacer vers…', () => moveTo(ids))]),
-    ...(cloud ? [item(shares.has(at) ? 'Partage en cours…' : 'Partager…', () => openShare(at))] : []),
-    item('Supprimer', () => drop(ids), 'bad'),
-  );
+    doc && item('Renommer', () => { go(at); edit(at); }),
+    n.folder && item('Nouveau document ici', () => newDoc(at)),
+    n.folder && item('Nouveau dossier ici', () => newDoc(at, true)),
+    !doc && item(n.done ? 'Décocher' : 'Cocher', () => check(ids)),
+    !doc && item('Ajouter une image…', async () => { const f = await chooseFiles('image/*', true); if (f.length) addImages(f, at); }),
+    item('Déplacer vers…', () => moveTo(ids)),
+    cloud && item(shares.has(at) ? 'Partage en cours…' : 'Partager…', () => openShare(at)),
+    item('Supprimer', async () => {
+      const count = i => N(i).kids.reduce((t, k) => t + (N(k).folder ? count(k) : 1), 0), many = n.folder ? count(at) : 0;
+      if (many && !await ask(`Supprimer le dossier « ${title(at)} » et ${many > 1 ? 'ses ' + many + ' documents' : 'son document'} ?`, 'Supprimer')) return;
+      drop(ids);
+    }, 'bad'),
+  ].filter(Boolean));
   menu.hidden = false;
   place(menu, { left: r.right - menu.offsetWidth, top: r.top, bottom: r.bottom });
 }
@@ -1103,7 +1143,7 @@ list.addEventListener('pointerdown', e => {
     const doc = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.doc');
     if (doc) {
       const to = doc.dataset.go;
-      if (to !== ROOT && !ids.some(i => inside(to, i))) { doc.classList.add('over'); goal = () => [to, N(to).kids.length, true]; }
+      if (to !== ROOT && !N(to).folder && !ids.some(i => inside(to, i))) { doc.classList.add('over'); goal = () => [to, N(to).kids.length, true]; }
       return;
     }
     const m = $('#main');
@@ -1148,6 +1188,40 @@ list.addEventListener('pointerdown', e => {
   addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
 });
 
+/* Ranger documents et dossiers à la souris (au doigt : menu ••• puis Déplacer vers) */
+$('#docs').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.doc'), id = b?.dataset.go;
+  if (!b || e.button || e.pointerType === 'touch' || id === ROOT) return;
+  const x0 = e.clientX, y0 = e.clientY, line = $('#drop');
+  let on = false, goal = null;
+  const clear = () => { line.hidden = true; goal = null; document.querySelectorAll('.doc.over').forEach(d => d.classList.remove('over')); };
+  const move = ev => {
+    if (!on) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; on = true; }
+    clear();
+    const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#docs .item')?.querySelector('.doc'), to = t?.dataset.go;
+    if (!to || inside(to, id)) return;
+    const r = t.getBoundingClientRect(), y = (ev.clientY - r.top) / r.height;
+    if (to === ROOT) { t.classList.add('over'); goal = () => [ROOT, 0]; return; }
+    if (N(to).folder && y > .28 && (y < .72 || !N(to).fold)) { t.classList.add('over'); goal = () => [to, N(to).kids.length]; return; }
+    const after = y > .5;
+    line.hidden = false;
+    line.style.left = r.left + 'px'; line.style.width = r.width + 'px'; line.style.top = (after ? r.bottom : r.top) - 1.5 + 'px';
+    goal = () => [N(to).up, index(to) + (after ? 1 : 0)];
+  };
+  const end = ev => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+    const where = goal;
+    clear();
+    if (!on) return;
+    dragged = true;
+    setTimeout(() => { dragged = false; }, 50);
+    if (ev.type !== 'pointerup' || !where) return;
+    const at = caret();
+    change(() => { detach(id); const [up, i] = where(); attach(id, up, i); return at; });
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+});
+
 /* ───────── Messages ───────── */
 let toastTimer;
 function toast(text, label, fn) {
@@ -1187,7 +1261,7 @@ function toOpml() {
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;');
   const line = (id, pad) => {
     const n = N(id), t = n.text.replace(/==\{[vrbo]\}/g, '=='), cut = openFence(t, t.indexOf('\n')) ? -1 : t.indexOf('\n');
-    const open = `${pad}<outline text="${esc(cut < 0 ? t : t.slice(0, cut))}"${cut < 0 ? '' : ` _note="${esc(t.slice(cut + 1))}"`}${n.done ? ' complete="true"' : ''}${n.fold ? ' collapsed="true"' : ''}`;
+    const open = `${pad}<outline text="${esc(cut < 0 ? t : t.slice(0, cut))}"${cut < 0 ? '' : ` _note="${esc(t.slice(cut + 1))}"`}${n.done ? ' complete="true"' : ''}${n.fold ? ' collapsed="true"' : ''}${n.folder ? ' folder="true"' : ''}`;
     return n.kids.length ? `${open}>\n${n.kids.map(k => line(k, pad + '  ')).join('\n')}\n${pad}</outline>` : open + '/>';
   };
   return `<?xml version="1.0" encoding="utf-8"?>\n<opml version="2.0">\n  <head><title>Puce</title></head>\n  <body>\n${N(ROOT).kids.map(k => line(k, '    ')).join('\n')}\n  </body>\n</opml>\n`;
@@ -1197,7 +1271,7 @@ function fromOpml(text, name) {
   if (x.querySelector('parsererror') || !body) throw Error('opml');
   const read = o => {
     const note = o.getAttribute('_note'), yes = a => o.getAttribute(a) === 'true';
-    return { text: (o.getAttribute('text') || '') + (note ? '\n' + note : ''), done: yes('complete') || yes('_complete'), fold: yes('collapsed'), kids: [...o.children].filter(c => c.tagName === 'outline').map(read) };
+    return { text: (o.getAttribute('text') || '') + (note ? '\n' + note : ''), done: yes('complete') || yes('_complete'), fold: yes('collapsed'), folder: yes('folder'), kids: [...o.children].filter(c => c.tagName === 'outline').map(read) };
   };
   const kids = [...body.children].filter(c => c.tagName === 'outline').map(read), head = x.querySelector('head > title')?.textContent.trim();
   // Un export complet de Puce redevient des documents ; un fichier Dynalist devient un document.
