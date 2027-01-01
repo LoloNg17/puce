@@ -1,5 +1,5 @@
 // Permet d'ouvrir Puce sans réseau. En ligne, la dernière version passe toujours d'abord.
-const CACHE = 'puce', FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/192.png', 'icons/180.png'];
+const CACHE = 'puce', FILES = ['./', 'index.html', 'style.css', 'app.js', 'map.js', 'sync.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/192.png', 'icons/180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

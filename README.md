@@ -3,6 +3,7 @@
 Un carnet de notes à puces, simple et personnel, pour PC et téléphone.
 
 - `index.html`, `style.css`, `app.js` : l'application, sans étape de construction
+- `map.js` : War Map (année, mois, jours, périodes)
 - `sync.js` : synchronisation et partage avec Supabase
 - `sw.js` : ouverture sans réseau
 - `supabase/schema.sql` : base de données et règles d'accès

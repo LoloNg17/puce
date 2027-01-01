@@ -154,12 +154,12 @@ function remove(id) {
 function visible() {
   const out = [];
   if (isBox(cur)) return out;
-  (function walk(id, d) { for (const k of N(id).kids) { out.push({ id: k, d }); if (!N(k).fold) walk(k, d + 1); } })(cur, 1);
+  (function walk(id, d) { for (const k of isMap(id) ? quarters(id) : N(id).kids) { out.push({ id: k, d }); if (!N(k).fold) walk(k, d + 1); } })(cur, 1);
   return out;
 }
 function neighbor(id, step) {
-  const all = visible().map(v => v.id);
-  if (cur !== ROOT) all.unshift(cur);
+  const all = visible().map(v => v.id).filter(i => !isFixed(i));
+  if (cur !== ROOT && !isFixed(cur)) all.unshift(cur);
   return all[all.indexOf(id) + step];
 }
 // Branche détachée, pour copier, coller et importer.
@@ -215,7 +215,7 @@ function plain(id) {
   return out;
 }
 const title = id => id === ROOT ? 'Mes notes' : plain(id).trim().split('\n')[0] || (N(id).imgs.length ? 'Image' : 'Sans titre');
-const trail = id => path(id).slice(1, -1).map(title).join(' / ');
+const trail = id => way(id).slice(1, -1).map(title).join(' / ');
 
 /* Liens entre notes */
 let titles = null;
@@ -361,7 +361,7 @@ function render() {
   busy = true;
   if (cur === ROOT) { titleRow.text.textContent = 'Mes notes'; titleRow.imgs.replaceChildren(); titleRow.sig = titleRow.pics = null; }
   else fill(titleRow, cur);
-  sync(list, isBox(cur) ? [] : N(cur).kids);
+  sync(list, isBox(cur) ? [] : isMap(cur) ? quarters(cur) : N(cur).kids);
   for (const [id, r] of rows) if (!r.node.isConnected) rows.delete(id);
   drawFrame();
   const picked = sel ? new Set(range()) : null;
@@ -374,15 +374,16 @@ function render() {
 function drawFrame() {
   const here = path(cur), on = here.find(i => i !== ROOT && N(i).folder && N(i).fold && i !== cur) || here.filter(i => i === ROOT || isDoc(i)).at(-1);
   const tree = (ids, depth) => ids.flatMap(id => [docRow(id, depth, id === on), ...(N(id).folder && !N(id).fold ? tree(N(id).kids, depth + 1) : [])]);
-  $('#docs').replaceChildren(docRow(ROOT, 0, on === ROOT), ...tree(N(ROOT).kids, 0));
+  $('#docs').replaceChildren(docRow(ROOT, 0, on === ROOT), ...tree(N(ROOT).kids.filter(i => !isMap(i)), 0));
   const box = isBox(cur);
-  $('#box').replaceChildren(...(box ? N(cur).kids.map(id => docRow(id, 0, false)) : []));
+  $('#box').replaceChildren(...(box ? N(cur).kids.filter(i => !isMap(i)).map(id => docRow(id, 0, false)) : []));
   $('#empty').hidden = !box || N(cur).kids.length > 0;
   $('#add-folder').hidden = !box;
-  $('#crumbs').replaceChildren(...path(cur).slice(reader ? 1 : 0, -1).map(id => { const b = el('button', '', title(id)); b.dataset.go = id; return b; }));
+  $('#crumbs').replaceChildren(...way(cur).slice(reader ? 1 : 0, -1).map(id => { const b = el('button', '', title(id)); b.dataset.go = id; return b; }));
   $('#chip').hidden = !sharedFrom(cur);
   document.title = cur === ROOT ? 'Puce' : title(cur) + ' | Puce';
   $('#add').textContent = box ? '+ Nouveau document' : '+ Ajouter une puce';
+  drawMap();
   const back = [];
   if (cur !== ROOT) nodes.forEach((n, id) => {
     if (id !== cur && n.text.includes('[[')) for (const m of n.text.matchAll(REF)) if (resolve(n, m[1]) === cur) { back.push(id); break; }
@@ -411,6 +412,7 @@ function docRow(id, depth, on) {
 }
 function twist(id, shut = !N(id).fold) { N(id).fold = shut; if (!reader) save([id]); render(); }
 function go(id) {
+  if (isQuarter(id) || isStore(id)) id = mapOf(id);
   if (!N(id)) id = ROOT;
   cur = id; active = null; sel = null;
   hidePops();
@@ -426,9 +428,10 @@ function go(id) {
 // Montre une puce dans son contexte : on l'ouvre si elle a un contenu, sinon on ouvre son parent.
 function show(id) {
   const n = N(id);
-  if (isDoc(id) || n.kids.length) return go(id);
+  if (isDoc(id) || isFixed(id) || n.kids.length) return go(id);
   go(n.up);
-  const x = rows.get(id).node;
+  const x = rows.get(id)?.node;
+  if (!x) return;
   x.scrollIntoView({ block: 'center' });
   x.classList.add('flash');
   setTimeout(() => x.classList.remove('flash'), 1500);
@@ -444,7 +447,7 @@ let goalX = null, mouseDown = false, lateBlur = false, lastColor = '';
 
 const caret = () => active ? [active, ta.selectionStart, ta.selectionEnd] : null;
 function edit(id, s = Infinity, e = s) {
-  if (!N(id) || id === ROOT || reader) return render();
+  if (!N(id) || id === ROOT || isFixed(id) || reader) return render();
   if (active !== id) { relabel(N(id)); hidePops(); }
   active = id; sel = null;
   const len = N(id).text.length;
@@ -533,9 +536,10 @@ function hop(step) {
 
 /* Opérations sur une ou plusieurs puces sœurs */
 function indent(ids, back) {
+  if (ids.some(isFixed)) return;
   const first = N(ids[0]), up = first.up, at = caret();
   if (back) {
-    if (up === cur || up === ROOT) return;
+    if (up === cur || up === ROOT || isFixed(up)) return;
     change(() => { let ref = up; for (const id of ids) { detach(id); attach(id, N(up).up, index(ref) + 1); ref = id; } return at; });
   } else {
     const prev = N(up).kids[index(ids[0]) - 1];
@@ -544,18 +548,20 @@ function indent(ids, back) {
   }
 }
 function shift(ids, step) {
+  if (ids.some(isFixed)) return;
   const sibs = N(N(ids[0]).up).kids, other = step < 0 ? sibs[index(ids[0]) - 1] : sibs[index(ids.at(-1)) + 1], at = caret();
   if (!other) return;
   change(() => { const up = N(other).up; detach(other); attach(other, up, step < 0 ? index(ids.at(-1)) + 1 : index(ids[0])); return at; });
 }
-function check(ids) { const on = !ids.every(i => N(i).done), at = caret(); change(() => { ids.forEach(i => { touch(i).done = on; }); return at; }); }
+function check(ids) { if (ids.some(isFixed)) return; const on = !ids.every(i => N(i).done), at = caret(); change(() => { ids.forEach(i => { touch(i).done = on; }); return at; }); }
 function fold(id) {
-  if (!N(id).kids.length || id === cur) return;
+  if (!N(id).kids.length || id === cur || isFixed(id)) return;
   if (reader) { N(id).fold = !N(id).fold; return render(); }
   const at = caret(), hide = !N(id).fold && at && at[0] !== id && inside(at[0], id);
   change(() => { const n = touch(id); n.fold = !n.fold; return hide ? [id] : at; });
 }
 function drop(ids) {
+  if (ids.some(i => isFixed(i) && !isMap(i))) return;
   const before = active && ids.includes(active) ? neighbor(ids[0], -1) : null;
   const up = N(ids[0]).up, lost = ids.some(i => inside(cur, i));
   const many = ids.length > 1 || N(ids[0]).kids.length > 0 || lost;
@@ -565,9 +571,10 @@ function drop(ids) {
   if (many) toast(ids.length > 1 ? `${ids.length} puces supprimées` : 'Supprimé', 'Annuler', undo);
 }
 function moveTo(ids) {
+  if (ids.some(isFixed)) return;
   const at = caret(), doc = isDoc(ids[0]), boxes = doc && [ROOT, ...[...nodes.keys()].filter(i => i !== ROOT && N(i).folder)].filter(i => i !== N(ids[0]).up && !ids.some(x => inside(i, x)));
   if (doc && !boxes.length) return toast("Crée d'abord un dossier où le ranger.");
-  openPalette('Déplacer vers…', id => !ids.some(i => inside(id, i)) && id !== N(ids[0]).up && !N(id).folder, target => {
+  openPalette('Déplacer vers…', id => !ids.some(i => inside(id, i)) && id !== N(ids[0]).up && !N(id).folder && !isMap(id) && !isStore(N(id).up) || isDay(id) && id !== N(ids[0]).up, target => {
     if (!doc && ids.some(i => inside(cur, i))) go(N(ids[0]).up);
     sel = null; active = null;
     change(() => ids.forEach(i => { detach(i); attach(i, target, N(target).kids.length); if (N(target).fold) touch(target).fold = false; }));
@@ -578,6 +585,7 @@ function moveTo(ids) {
 function join(p, id) {
   const a = N(p), n = N(id), empty = x => !x.text && !x.imgs.length && !x.kids.length;
   if (p === cur && !empty(n)) return;
+  if (n.up !== a.up && isQuarter(n.up) && !empty(n)) return; // ne mélange pas deux trimestres
   change(() => {
     if (empty(a) && a.up === n.up) { remove(p); return [id, 0]; }
     if (empty(n)) { remove(id); return [p]; }
@@ -602,7 +610,7 @@ function enter() {
     const open = !text.slice(e).includes('```');
     return setText(text.slice(0, s) + '\n' + (open ? '\n```' : '') + text.slice(e), s + 1);
   }
-  if (id !== cur && !text && !n.imgs.length && !n.kids.length && n.up !== cur && N(n.up).kids.at(-1) === id) return indent([id], true);
+  if (id !== cur && !text && !n.imgs.length && !n.kids.length && n.up !== cur && !isFixed(n.up) && N(n.up).kids.at(-1) === id) return indent([id], true);
   change(() => {
     if (s === 0 && e === 0 && text && id !== cur) { create0(N(id).up, index(id)); return [id, 0]; }
     touch(id).text = text.slice(0, s);
@@ -740,7 +748,7 @@ ta.addEventListener('keydown', e => {
   if (k === 'ArrowLeft' && !s) { const p = neighbor(id, -1); if (p) did(() => edit(p)); }
   if (k === 'ArrowRight' && s === v.length) { const n = neighbor(id, 1); if (n) did(() => edit(n, 0)); }
 });
-function up(id, s) { if (cur === ROOT) return; const was = cur; go(N(cur).up); edit(id && rowOf(id) ? id : was, s); }
+function up(id, s) { if (cur === ROOT) return; const was = cur; go(way(cur).at(-2)); edit(id && rowOf(id) ? id : was, s); }
 
 // Raccourcis communs à la ligne en cours et à une sélection de puces.
 function blockKey(e, ids) {
@@ -772,7 +780,7 @@ function stretch(step) {
   let next = sibs[i + step];
   if (!next && step < 0) next = N(b).up;
   if (!next && step > 0) { const all = visible().map(v => v.id); next = all.slice(all.indexOf(b) + 1).find(x => !inside(x, b)); }
-  if (next && next !== cur && next !== ROOT) pick(a, next);
+  if (next && next !== cur && next !== ROOT && !isFixed(next)) pick(a, next);
 }
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
@@ -836,7 +844,7 @@ document.addEventListener('paste', e => {
   const text = data.getData('text/plain');
   if (pics.length && !text) { e.preventDefault(); return addImages(pics, active); }
   const id = active || (sel && range().at(-1));
-  if (!id || !text) return;
+  if (!id || !text || isFixed(id)) return;
   const s = ta.selectionStart, t = ta.selectionEnd, v = ta.value;
   if (active && s !== t && /^https?:\/\/\S+$/.test(text.trim()) && !v.slice(s, t).includes('\n')) {
     e.preventDefault();
@@ -886,6 +894,7 @@ async function shrink(file) {
 async function addImages(files, id) {
   if (reader) return;
   if (isBox(id || cur)) return toast("Ouvre d'abord un document pour y mettre l'image.");
+  if (isMap(id || cur) || isQuarter(id || cur)) return toast("Ouvre d'abord un jour ou un mois pour y mettre l'image.");
   const ids = [];
   try { files = await Promise.all(files.map(shrink)); }
   catch (e) { console.error(e); return toast("Ce format d'image n'est pas lisible ici. Essaie en JPEG ou en PNG."); }
@@ -922,12 +931,12 @@ function find(q, ok = () => true, max = 40) {
   const words = lower(q).split(/\s+/).filter(Boolean);
   if (!words.length) {
     const docs = [...nodes.keys()].filter(i => i !== ROOT && isDoc(i) && !N(i).folder && ok(i));
-    const recent = [...nodes.values()].filter(n => n.id !== ROOT && !isDoc(n.id) && n.text && ok(n.id)).sort((a, b) => b.at - a.at);
+    const recent = [...nodes.values()].filter(n => n.id !== ROOT && !isDoc(n.id) && !isFixed(n.id) && n.text && ok(n.id)).sort((a, b) => b.at - a.at);
     return [...docs, ...recent.map(n => n.id)].slice(0, Math.min(max, docs.length + 6));
   }
   const hits = [];
   nodes.forEach((n, id) => {
-    if (id === ROOT || !ok(id)) return;
+    if (id === ROOT || isStore(id) || !ok(id)) return;
     const t = lower(plain(id));
     if (!words.every(w => t.includes(w))) return;
     hits.push({ id, score: (isDoc(id) ? 4 : 0) + (t.startsWith(words[0]) ? 2 : 0) + (n.kids.length ? 1 : 0), at: n.at });
@@ -1043,7 +1052,7 @@ const actions = {
   import: importFiles, opml: exportOpml, backup,
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; paintTheme(t); localStorage.setItem('puce.theme', t); },
   'new-doc': () => newDoc(boxOf(cur)), 'new-folder': () => newDoc(boxOf(cur), true),
-  add: () => isBox(cur) ? newDoc(cur) : change(() => { const k = N(cur).kids.at(-1), n = k && N(k); return [n && !n.text && !n.imgs.length && !n.kids.length ? k : create0(cur)]; }),
+  add: () => isBox(cur) ? newDoc(cur) : addTo(cur),
 };
 const keyActions = {
   out: () => active !== cur && indent([active], true), in: () => active !== cur && indent([active]),
@@ -1066,6 +1075,9 @@ document.addEventListener('click', e => {
     if (d.close != null) return b.closest('dialog').close();
     if (d.key) return active && keyActions[d.key]();
     if (d.twist) return twist(d.twist);
+    if (d.day) return openMap(d.day);
+    if (d.goal) return addTo(d.goal);
+    if (d.span != null) return openPeriod(periods(mapOf(cur)).find(p => p.id === d.span));
     if (d.docmenu) return openMenu([d.docmenu], b.getBoundingClientRect());
     if (d.go) {
       e.preventDefault();
@@ -1100,17 +1112,18 @@ function openMenu(ids, r) {
   const n = N(ids[0]), menu = $('#menu'), item = (label, fn, cls) => { const b = el('button', cls, label); b.onclick = () => { menu.hidden = true; fn(); }; return b; };
   const at = ids[0];
   hidePops();
-  const doc = isDoc(at);
+  const doc = isDoc(at), map = isMap(at);
   menu.replaceChildren(...[
     item('Ouvrir', () => go(at)),
-    doc && item('Renommer', () => { go(at); edit(at); }),
+    doc && !map && item('Renommer', () => { go(at); edit(at); }),
     n.folder && item('Nouveau document ici', () => newDoc(at)),
     n.folder && item('Nouveau dossier ici', () => newDoc(at, true)),
     !doc && item(n.done ? 'Décocher' : 'Cocher', () => check(ids)),
     !doc && item('Ajouter une image…', async () => { const f = await chooseFiles('image/*', true); if (f.length) addImages(f, at); }),
-    item('Déplacer vers…', () => moveTo(ids)),
+    !map && item('Déplacer vers…', () => moveTo(ids)),
     cloud && item(shares.has(at) ? 'Partage en cours…' : 'Partager…', () => openShare(at)),
     item('Supprimer', async () => {
+      if (map && !await ask(`Supprimer « ${title(at)} », avec tous ses jours, objectifs et périodes ?`, 'Supprimer')) return;
       const count = i => N(i).kids.reduce((t, k) => t + (N(k).folder ? count(k) : 1), 0), many = n.folder ? count(at) : 0;
       if (many && !await ask(`Supprimer le dossier « ${title(at)} » et ${many > 1 ? 'ses ' + many + ' documents' : 'son document'} ?`, 'Supprimer')) return;
       drop(ids);
@@ -1120,7 +1133,7 @@ function openMenu(ids, r) {
   place(menu, { left: r.right - menu.offsetWidth, top: r.top, bottom: r.bottom });
 }
 document.addEventListener('contextmenu', e => {
-  const id = e.target.closest('.doc')?.dataset.go || e.target.closest('.dot')?.closest('.node').dataset.id;
+  const id = e.target.closest('.doc')?.dataset.go || e.target.closest('.item')?.querySelector('[data-docmenu]')?.dataset.docmenu || e.target.closest('.dot')?.closest('.node').dataset.id;
   if (!id || id === ROOT) return;
   e.preventDefault();
   openMenu([id], { left: e.clientX, right: e.clientX + 210, top: e.clientY, bottom: e.clientY });
@@ -1132,7 +1145,7 @@ list.addEventListener('pointerdown', e => {
   if (!dot || e.button || reader) return;
   const id = dot.closest('.node').dataset.id, ids = sel && range().includes(id) ? range() : [id], x0 = e.clientX, y0 = e.clientY, bar = $('#drop');
   let on = false, goal = null;
-  const step = innerWidth <= 760 ? 19 : 26;
+  const step = innerWidth <= 760 ? 19 : 26, low = isMap(cur) ? 2 : 1; // dans la War Map, le niveau 1 est le trimestre
   const move = ev => {
     if (!on) {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < (isTouch() ? 9 : 5)) return;
@@ -1145,7 +1158,7 @@ list.addEventListener('pointerdown', e => {
     const doc = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.doc');
     if (doc) {
       const to = doc.dataset.go;
-      if (to !== ROOT && !N(to).folder && !ids.some(i => inside(to, i))) { doc.classList.add('over'); goal = () => [to, N(to).kids.length, true]; }
+      if (to && to !== ROOT && !isMap(to) && !N(to).folder && !ids.some(i => inside(to, i))) { doc.classList.add('over'); goal = () => [to, N(to).kids.length, true]; }
       return;
     }
     const m = $('#main');
@@ -1154,13 +1167,14 @@ list.addEventListener('pointerdown', e => {
     let k = -1;
     all.forEach((v, i) => { const r = rows.get(v.id).row.getBoundingClientRect(); if (r.top + r.height / 2 < ev.clientY) k = i; });
     const above = all[k], next = all[k + 1], left = list.getBoundingClientRect().left;
+    if (!above && low > 1) return;
     const shut = above && N(above.id).fold && N(above.id).kids.length;
-    const d = Math.max(next ? next.d : 1, Math.min(above ? above.d + (shut ? 0 : 1) : 1, 1 + Math.round((ev.clientX - left - 15) / step)));
+    const d = Math.max(next ? next.d : 1, low, Math.min(above ? above.d + (shut ? 0 : 1) : 1, low + Math.round((ev.clientX - left - 15) / step)));
     const r = above ? rows.get(above.id).row.getBoundingClientRect() : list.getBoundingClientRect();
     bar.hidden = false;
-    bar.style.left = left + (d - 1) * step + 14 + 'px';
+    bar.style.left = left + (d - low) * step + 14 + 'px';
     bar.style.top = (above ? r.bottom : r.top) - 1.5 + 'px';
-    bar.style.width = Math.max(60, list.offsetWidth - (d - 1) * step - 14) + 'px';
+    bar.style.width = Math.max(60, (above ? r.width : list.offsetWidth) - 14) + 'px';
     goal = () => {
       if (!above) return [cur, 0];
       if (d > above.d) return [above.id, 0];

@@ -19,6 +19,7 @@
 <aside id="side" aria-label="Documents">
   <div class="brand"><span class="logo" aria-hidden="true"></span>Puce</div>
   <button class="find" data-do="search">Rechercher <kbd>Ctrl K</kbd></button>
+  <nav id="plan" aria-label="War Map"></nav>
   <nav id="docs"></nav>
   <button class="quiet" data-do="new-doc">+ Nouveau document</button>
   <button class="quiet" data-do="new-folder">+ Nouveau dossier</button>
@@ -42,11 +43,14 @@
   </header>
   <article id="page">
     <div id="title" class="row"><div class="body"><div class="text"></div><div class="imgs"></div></div></div>
+    <div id="tools" hidden></div>
+    <h2 id="goals" hidden>Objectifs du mois</h2>
     <div id="list" class="kids"></div>
     <div id="box"></div>
     <p id="empty" hidden>Ce dossier est vide. Crée un document ou glisses-en un ici depuis le panneau.</p>
     <button id="add" data-do="add">+ Ajouter une puce</button>
     <button id="add-folder" data-do="new-folder" hidden>+ Nouveau dossier</button>
+    <section id="cal" hidden></section>
     <section id="back" hidden><h2>Mentionné dans</h2><div></div></section>
   </article>
 </main>
@@ -139,6 +143,18 @@
   <div class="unlinked acts"><button data-close>Annuler</button><button class="solid" data-do="share-on">Créer le lien</button></div>
 </dialog>
 
+<dialog id="period" aria-label="Période">
+  <h2></h2>
+  <form method="dialog">
+    <label>Nom<input id="p-name" type="text" autocomplete="off" maxlength="60" required></label>
+    <div class="pair"><label>Du<input id="p-from" type="date" required></label><label>Au<input id="p-to" type="date" required></label></div>
+    <fieldset><legend>Couleur</legend>
+      <input type="radio" name="p-col" value="y" class="sw y" aria-label="Jaune"><input type="radio" name="p-col" value="v" class="sw v" aria-label="Vert"><input type="radio" name="p-col" value="r" class="sw r" aria-label="Rose"><input type="radio" name="p-col" value="b" class="sw b" aria-label="Bleu"><input type="radio" name="p-col" value="o" class="sw o" aria-label="Orange">
+    </fieldset>
+    <div class="acts"><button type="button" class="bad" data-do="period-off">Supprimer</button><button type="button" data-close>Annuler</button><button type="submit" class="solid">Enregistrer</button></div>
+  </form>
+</dialog>
+
 <dialog id="ask">
   <p></p>
   <form method="dialog"><button value="">Annuler</button><button class="solid" value="ok"></button></form>
@@ -150,6 +166,7 @@
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="map.js"></script>
 <script src="sync.js"></script>
 </body>
 </html>

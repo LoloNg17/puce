@@ -274,8 +274,90 @@ dialog label input, #link {
 #account[data-mode="on"] .login, #account[data-mode="login"] .on { display: none; }
 #share[data-on="1"] .unlinked, #share[data-on=""] .linked { display: none; }
 
+/* War Map : année, mois, jours */
+#plan { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 20px 6px; font-size: 14.5px; }
+.jump { padding: 4px 11px; border-radius: 7px; background: var(--side); }
+.jump:hover, .goal:hover { background: var(--tint); }
+#tools mark { padding: 2px 9px; }
+#goals, #cal h2 { font-size: 16px; margin: 0 0 6px 12px; }
+.goal { justify-self: start; align-self: start; text-align: left; padding: 4px 8px; margin-left: 8px; border-radius: 6px; color: var(--soft); font-size: 14.5px; }
+#page:is([data-view="year"], [data-view="month"]) { max-width: 1120px; }
+#page[data-view="year"] #list { container-type: inline-size; }
+#page[data-view="year"] #list > .node { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-rows: auto auto 1fr; column-gap: 32px; padding: 16px 0 20px; border-top: 1px solid var(--line); }
+#page[data-view="year"] #list > .node > .row { font-size: 18px; font-weight: 700; padding-left: 12px; }
+#page[data-view="year"] #list > .node > .row .text { cursor: default; }
+#page[data-view="year"] #list > .node > .row > :is(.dot, .fold, .more) { display: none; }
+#page[data-view="year"] #list > .node > .kids { margin: 0; padding: 0; border: 0; }
+#page[data-view="year"] #list > .node > .kids > .node > .row > .fold { left: -24px; }
+.minis { grid-column: 2; grid-row: 1 / span 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.mini { min-width: 0; padding: 7px 8px 9px; border-radius: 9px; text-align: left; }
+.mini:hover { background: var(--side); }
+.mini b { display: block; font-size: 14px; font-weight: 600; margin: 0 0 4px 3px; }
+.mini .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; }
+.mini .grid span { font-size: 11px; line-height: 20px; text-align: center; color: var(--soft); font-variant-numeric: tabular-nums; }
+.mini .grid .has { color: var(--ink); font-weight: 700; }
+.mini .grid .on { color: var(--on-hl); }
+.mini .grid .now { box-shadow: 0 0 0 1.5px var(--accent); border-radius: 5px; color: var(--accent); font-weight: 700; }
+.mini .grid .on.now { color: var(--on-hl); }
+#page[data-view="year"] #cal { border-top: 1px solid var(--line); padding-top: 16px; }
+.spans { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.spans p { margin: 0 0 4px 12px; color: var(--soft); font-size: 14.5px; }
+.span { padding: 5px 8px; margin-left: 4px; border-radius: 7px; text-align: left; font-size: 14.5px; }
+button.span:hover { background: var(--tint); }
+.span mark { margin-right: 4px; }
+
+#page[data-view="month"] #cal { container-type: inline-size; margin: 26px 0 0 12px; }
+.week, .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.week span { padding: 0 8px 5px; font-size: 13px; color: var(--soft); }
+.month { border: solid var(--line); border-width: 1px 0 0 1px; border-radius: 9px; overflow: hidden; }
+.cell, .void { border: solid var(--line); border-width: 0 1px 1px 0; }
+.void { background: var(--side); }
+.cell { min-width: 0; min-height: 112px; display: flex; flex-direction: column; text-align: left; padding: 5px 0 8px; font-size: 13px; line-height: 1.4; }
+.cell.rest { background: color-mix(in srgb, var(--side) 55%, transparent); }
+button.cell:hover { background: var(--tint); }
+.cell:focus-visible { outline-offset: -3px; }
+.num { padding: 0 7px 3px; } .num i { display: none; }
+.num b { display: inline-block; min-width: 23px; line-height: 23px; padding: 0 4px; margin-left: -4px; text-align: center; border-radius: 12px; font-weight: 600; }
+.cell.now .num b { background: var(--accent); color: var(--paper); }
+.bands { display: flex; flex-direction: column; gap: 2px; }
+.band { height: 19px; padding: 0 7px; margin-right: -1px; background: var(--c); color: var(--on-hl); font-size: 12px; line-height: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.band.y { --c: var(--y); } .band.v { --c: var(--v); } .band.r { --c: var(--r); } .band.b { --c: var(--b); } .band.o { --c: var(--o); } .band.none { --c: none; }
+.band.first { margin-left: 4px; padding-left: 5px; border-radius: 5px 0 0 5px; } .band.last { margin-right: 4px; border-radius: 0 5px 5px 0; } .band.first.last { border-radius: 5px; }
+.notes { padding: 4px 8px 0; min-width: 0; }
+.line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line.off { color: var(--soft); text-decoration: line-through; }
+.rest-of { color: var(--soft); }
+@container (max-width: 640px) {
+  /* Téléphone : une liste de jours, plus lisible qu'une grille */
+  .week, .void { display: none; }
+  .month { display: block; border: 0; border-radius: 0; border-top: 1px solid var(--line); }
+  .cell { width: 100%; min-height: 46px; flex-direction: row; align-items: flex-start; flex-wrap: wrap; gap: 4px 0; border-right: 0; padding: 11px 6px 11px 78px; position: relative; font-size: 15px; }
+  .num { position: absolute; left: 6px; top: 10px; padding: 0; display: flex; align-items: center; gap: 7px; }
+  .num i { display: block; width: 30px; font-style: normal; font-size: 13.5px; color: var(--soft); }
+  .num b { margin: 0; }
+  .bands { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .bands:not(:has(.band:not(.none))) { display: none; }
+  .band, .band.first, .band.last { height: auto; line-height: 22px; margin: 0 6px 0 0; padding: 0 7px; border-radius: 5px; }
+  .band:empty::before { content: attr(data-name); }
+  .band.none { display: none; }
+  .notes { width: 100%; padding: 0; }
+  #page[data-view="year"] #list > .node { display: flex; flex-direction: column; }
+  .minis { order: 1; margin-top: 12px; gap: 4px; }
+  .mini { padding: 6px 4px; }
+  .mini .grid span { font-size: 10.5px; }
+}
+#period { width: min(440px, calc(100vw - 24px)); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair input { min-width: 0; }
+#period fieldset { border: 0; margin: 0 0 20px; padding: 0; display: flex; gap: 12px; }
+#period legend { padding: 0 0 7px; font-size: 14px; font-weight: 600; }
+#period .sw { appearance: none; width: 32px; height: 32px; margin: 0; border-radius: 50%; background: var(--c); cursor: pointer; }
+#period .sw:checked { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 5px var(--accent); }
+#period .acts .bad { margin-right: auto; }
+
 /* Page partagée : lecture seule */
-.reader #side, .reader #add, .reader #add-folder, .reader #empty, .reader .more, .reader #burger, .reader #burger-find, .reader #back, .reader figure button { display: none !important; }
+.reader #side, .reader #add, .reader .goal, .reader #add-folder, .reader #empty, .reader .more, .reader #burger, .reader #burger-find, .reader #back, .reader figure button { display: none !important; }
 .reader .text { cursor: auto; }
 
 /* Barre au-dessus du clavier tactile */
