@@ -214,6 +214,7 @@ function explain(e) {
   if (/invalid login/i.test(m)) return 'E-mail ou mot de passe incorrect.';
   if (/not confirmed/i.test(m)) return 'Confirme d\'abord ton adresse avec le lien reçu par e-mail.';
   if (/compte unique|database error|already registered/i.test(m)) return 'Cet espace a déjà un compte. Connecte-toi avec celui-ci.';
+  if (/not authorized|cannot be used/i.test(m)) return 'Cette adresse ne peut pas recevoir l\'e-mail de confirmation. Utilise celle de ton compte Supabase.';
   if (/rate limit|security purposes/i.test(m)) return 'Trop d\'essais rapprochés. Attends un peu avant de recommencer.';
   if (/fetch|network/i.test(m)) return 'Pas de connexion. Vérifie le réseau et réessaie.';
   if (/password/i.test(m)) return 'Ce mot de passe est refusé : prends-en un plus long, avec lettres et chiffres.';
