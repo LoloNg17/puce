@@ -9,14 +9,14 @@ const core = n => n ? JSON.stringify([n.up, n.kids, n.text, n.fold, n.done, n.im
 const unsynced = new Set();
 function audit() { // ce qui diffère de la dernière version commune
   unsynced.clear();
-  nodes.forEach((n, id) => { if (core(base.get(id)?.n) !== core(n)) unsynced.add(id); });
+  nodes.forEach((n, id) => { if (!base.get(id)?.rev || core(base.get(id).n) !== core(n)) unsynced.add(id); });
   base.forEach((b, id) => { if (b.n && !N(id)) unsynced.add(id); });
 }
 function pending() {
   const items = [];
   for (const id of unsynced) {
     const n = N(id), b = base.get(id);
-    if (core(n) === core(b?.n)) { unsynced.delete(id); continue; }
+    if (core(n) === core(b?.n) && (b?.rev || !n)) { unsynced.delete(id); continue; }
     if (!n) { items.push({ id, base: b.rev, deleted: true }); continue; }
     const { up, kids, text, fold, done, imgs, links, at } = n;
     items.push({ id, up, base: b?.rev || 0, data: { kids, text, fold, done, imgs, links, at } });
@@ -200,7 +200,7 @@ async function fetchPicture(id) {
 }
 
 /* État affiché et compte */
-function setState(s) { state = s; drawSync(); }
+function setState(s) { state = localStorage.getItem('puce.account') ? s : 'off'; drawSync(); }
 function drawSync() {
   const b = $('#sync'), n = unsynced.size;
   b.dataset.state = state;

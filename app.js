@@ -1301,14 +1301,14 @@ addEventListener('DOMContentLoaded', async () => {
   if (at.token) return openReader(at.token, at.id);
   try { db = await openDb(); await load(); }
   catch (e) { console.error(e); $('#page').replaceChildren(el('p', '', 'Ce navigateur bloque le stockage local : Puce ne peut pas enregistrer tes notes ici. Ouvre la page hors navigation privée, dans Chrome, Edge, Safari ou Firefox.')); return; }
-  if (!N(ROOT)) {
+  if (!owner && !base.size) {
     // Identifiants fixes : deux appareils neufs reconnaissent le même contenu de départ au lieu de le doubler.
-    let i = 0;
-    const plant = (spec, up) => { const id = 'debut-' + i++, n = blank({ id, up, text: spec.text, fold: !!spec.fold, at: 0 }); nodes.set(id, n); n.kids = (spec.kids || []).map(k => plant(k, id)); return id; };
-    nodes.set(ROOT, blank({ id: ROOT, at: 0 }));
-    N(ROOT).kids = FIRST.map(s => plant(s, ROOT));
-    nodes.forEach((n, id) => { base.set(id, { rev: 0, n: copy(n) }); dirtyBase.add(id); });
-    save(nodes.keys());
+    const seeds = new Map([[ROOT, blank({ id: ROOT, at: 0 })]]);
+    const plant = (spec, up) => { const id = 'debut-' + seeds.size, n = blank({ id, up, text: spec.text, fold: !!spec.fold, at: 0 }); seeds.set(id, n); n.kids = (spec.kids || []).map(k => plant(k, id)); return id; };
+    seeds.get(ROOT).kids = FIRST.map(s => plant(s, ROOT));
+    seeds.forEach((n, id) => { base.set(id, { rev: 0, n: copy(n) }); dirtyBase.add(id); });
+    if (!N(ROOT)) { seeds.forEach((n, id) => nodes.set(id, n)); save(nodes.keys()); }
+    audit();
     await flush();
   }
   navigator.storage?.persist?.();
