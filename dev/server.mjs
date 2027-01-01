@@ -4,12 +4,13 @@ const { db, as } = await makeDb(), files = new Map(), users = new Map();
 const root = path.resolve(import.meta.dirname, '..'), port = +process.argv[2] || 4748;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let down = false;
+const prod = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).headers[0].headers.map(h => [h.key, h.value])); // mêmes en-têtes qu'en ligne
 const session = u => ({ access_token: ['e30', Buffer.from(JSON.stringify({ sub: u.id, exp: 4e9 })).toString('base64url'), 'x'].join('.'), token_type: 'bearer', expires_in: 36e5, expires_at: 4e9, refresh_token: 'r-' + u.id, user: { id: u.id, email: u.email, aud: 'authenticated' } });
 http.createServer(async (q, r) => {
   const url = new URL(q.url, 'http://x'), p = url.pathname, chunks = [];
   for await (const c of q) chunks.push(c);
   const raw = Buffer.concat(chunks), json = () => JSON.parse(raw.toString() || '{}');
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+  const cors = { ...prod, 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
   const send = (code, body, type = 'application/json') => { r.writeHead(code, { ...cors, 'Content-Type': type, 'Cache-Control': 'no-store' }); r.end(Buffer.isBuffer(body) ? body : typeof body === 'string' ? body : JSON.stringify(body ?? null)); };
   if (q.method === 'OPTIONS') return send(200, '');
   if (p === '/lab/down') { down = url.searchParams.get('on') === '1'; return send(200, { down }); }
