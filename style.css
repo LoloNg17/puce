@@ -119,17 +119,22 @@ kbd { font: 12px var(--font); color: var(--soft); }
 
 /* Texte mis en forme */
 mark {
-  color: var(--on-hl); padding: .06em .16em; margin: 0 .03em; border-radius: .55em .2em .5em .25em / .35em .5em .3em .55em;
-  background: linear-gradient(98deg, color-mix(in srgb, var(--c) 72%, transparent) 0, var(--c) 5%, var(--c) 94%, color-mix(in srgb, var(--c) 66%, transparent) 100%);
+  color: var(--on-hl); background: var(--c); padding: .08em .22em; margin: 0 .02em; border-radius: 5px;
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
 mark.y { --c: var(--y); } mark.v { --c: var(--v); } mark.r { --c: var(--r); } mark.b { --c: var(--b); } mark.o { --c: var(--o); }
 .text a { color: var(--accent); text-underline-offset: 3px; cursor: pointer; }
-mark a { color: inherit; }
 .text a.ref { text-decoration: none; border-bottom: 1.5px solid var(--accent); }
 .text a.lost { color: var(--soft); border-bottom: 1.5px dashed var(--soft); }
 .tag { color: var(--accent); background: var(--tint); border-radius: 5px; padding: 0 5px; cursor: pointer; }
 code { font: .88em var(--mono); background: var(--tint); border-radius: 4px; padding: .1em .3em; }
+/* Un seul fond à la fois : dans un surlignage, le contenu prend la couleur du surligneur. */
+.text mark :is(a, a.ref, a.lost, .tag, code) { color: inherit; background: none; border-color: currentColor; }
+.text mark :is(.tag, code) { padding: 0; }
+.text mark .tag { font-weight: 600; }
+.sel :is(.tag, code), .pick code { background: var(--paper); }
+.done > .row .text :is(mark, code, .tag, a) { opacity: .75; }
+.done > .row .text mark :is(code, .tag, a) { opacity: 1; }
 pre {
   position: relative; margin: 2px 0; padding: 10px 14px; background: var(--side); border: 1px solid var(--line);
   border-radius: 8px; font: 13.5px/1.55 var(--mono); white-space: pre; overflow-x: auto; text-decoration: none;
@@ -159,15 +164,15 @@ pre .copy { position: absolute; top: 6px; right: 6px; font: 12.5px var(--font); 
 .ed textarea::selection { color: transparent; background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .ed.code { font: 13.5px/1.55 var(--mono); background: var(--side); border: 1px solid var(--line); border-radius: 8px; margin: 2px 0; padding: 10px 14px; }
 .ed.code textarea { inset: 10px 14px; width: calc(100% - 28px); height: calc(100% - 20px); }
-.mirror .mk { color: var(--soft); opacity: .6; }
+.mirror .mk { color: var(--soft); opacity: .55; }
 /* Rien ici ne doit changer la largeur des lettres, sinon le curseur se décale. */
-.mirror mark { padding: 0; margin: 0; }
+.mirror mark { padding: .08em 0; margin: 0; }
 .mirror .tag { padding: 0; }
 .mirror .bold { -webkit-text-stroke: .6px currentColor; }
 .mirror .ital { text-decoration: underline dotted; text-underline-offset: 3px; }
 .mirror .cod { background: var(--tint); border-radius: 4px; }
 .mirror .lnk { color: var(--accent); }
-.mirror mark .lnk, .mirror mark .mk { color: inherit; }
+.mirror mark :is(.lnk, .mk, .cod, .tag) { color: inherit; background: none; }
 .strike { text-decoration: line-through; }
 
 #add { margin: 6px 0 0 8px; padding: 4px 8px; border-radius: 6px; color: var(--soft); font-size: 14.5px; }
@@ -275,7 +280,7 @@ dialog label input, #link {
 .touch #bar button.sw::before { width: 26px; height: 26px; }
 .touch #toast { bottom: calc(70px + var(--kb, 0px)); }
 .touch .fold { opacity: 1; }
-.touch .more { opacity: .6; }
+.touch .more { opacity: .4; }
 .touch .imgs figure button { opacity: 1; }
 .touch .dot { position: relative; }
 .touch .dot::after { content: ""; position: absolute; inset: -5px -4px; }
