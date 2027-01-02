@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/180.png">
 <title>Puce</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23FFE93D'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%232B2763'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=6bed496e49">
+<link rel="stylesheet" href="style.css?v=01e1862650">
 </head>
 <body>
 
@@ -80,6 +80,7 @@
 </div>
 <div id="menu" class="pop" role="menu" hidden></div>
 <div id="complete" class="pop" role="listbox" hidden></div>
+<div id="pill" class="pop" hidden><button data-do="label"></button></div>
 <div id="drop" hidden></div>
 <div id="toast" role="status" hidden></div>
 
@@ -101,6 +102,7 @@
     <dt>Ctrl Maj H</dt><dd>Surligner avec la dernière couleur</dd>
     <dt>Ctrl B, Ctrl I</dt><dd>Gras, italique</dd>
     <dt>[[</dt><dd>Lier une autre note</dd>
+    <dt>Ctrl V sur des mots</dt><dd>En faire un lien vers l'adresse copiée</dd>
     <dt>```</dt><dd>Bloc de code</dd>
     <dt>Maj ↑ ↓</dt><dd>Sélectionner plusieurs puces</dd>
     <dt>Ctrl Maj M</dt><dd>Déplacer vers un autre endroit</dd>
@@ -155,6 +157,17 @@
   </form>
 </dialog>
 
+<dialog id="label" aria-labelledby="label-h">
+  <h2 id="label-h"></h2>
+  <form method="dialog">
+    <label>Texte affiché à la place de l'adresse<input id="l-name" type="text" autocomplete="off" maxlength="200" enterkeyhint="done"></label>
+    <p class="url"></p>
+    <p class="cap">Aperçu de la ligne</p>
+    <div class="text seen" inert></div>
+    <div class="acts"><button type="button" data-close>Annuler</button><button type="submit" class="solid">Enregistrer</button></div>
+  </form>
+</dialog>
+
 <dialog id="ask">
   <p></p>
   <form method="dialog"><button value="">Annuler</button><button class="solid" value="ok"></button></form>
@@ -163,10 +176,10 @@
 <dialog id="zoom" aria-label="Image agrandie"><img alt=""></dialog>
 <input id="file" type="file" hidden>
 
-<script src="vendor/supabase.js?v=6bed496e49"></script>
-<script src="config.js?v=6bed496e49"></script>
-<script src="app.js?v=6bed496e49"></script>
-<script src="map.js?v=6bed496e49"></script>
-<script src="sync.js?v=6bed496e49"></script>
+<script src="vendor/supabase.js?v=01e1862650"></script>
+<script src="config.js?v=01e1862650"></script>
+<script src="app.js?v=01e1862650"></script>
+<script src="map.js?v=01e1862650"></script>
+<script src="sync.js?v=01e1862650"></script>
 </body>
 </html>

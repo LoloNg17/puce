@@ -1,6 +1,6 @@
 // Permet d'ouvrir Puce sans réseau. Chaque version garde son propre lot complet de fichiers :
 // une page ne reçoit jamais les scripts d'une autre version.
-const V = '6bed496e49', CACHE = 'puce-' + V;
+const V = '01e1862650', CACHE = 'puce-' + V;
 const FILES = ['./', ...['style.css', 'app.js', 'map.js', 'sync.js', 'config.js', 'vendor/supabase.js'].map(f => f + '?v=' + V), 'manifest.webmanifest', 'icons/192.png', 'icons/180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {

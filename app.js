@@ -1,5 +1,5 @@
 'use strict';
-const BUILD = '6bed496e49', PAGE = document.currentScript.src.split('?v=')[1];
+const BUILD = '01e1862650', PAGE = document.currentScript.src.split('?v=')[1];
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -7,6 +7,8 @@ const el = (tag, cls, text) => {
   if (text != null) e.textContent = text;
   return e;
 };
+// Inscrit en premier : si une page plus ancienne fait échouer la suite du script, start() peut encore la réparer.
+addEventListener('DOMContentLoaded', () => start().catch(broken));
 const uid = () => [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toString(36).padStart(2, '0')).join('');
 
 /* ───────── Données ─────────
@@ -211,7 +213,7 @@ function plain(id) {
   const flat = list => list.map(k => k.kids ? flat(k.kids)
     : k.t === 'fence' ? fenceBody(n.text.slice(k.s, k.e))
     : k.t === 'code' ? n.text.slice(k.s + 1, k.e - 1)
-    : k.label != null ? k.label : n.text.slice(k.s, k.e)).join('');
+    : k.label != null ? k.label || (k.t === 'link' ? k.url : '') : n.text.slice(k.s, k.e)).join('');
   const out = flat(parse(n.text));
   plainCache.set(n, { text: n.text, out });
   return out;
@@ -264,7 +266,7 @@ function view(n) {
       copyBtn.dataset.copy = body;
       x.append(span(o, o + body.length), copyBtn);
     }
-    else if (k.t === 'link') { x = atom(el('a', '', k.label || k.url), k.s); x.href = k.url; x.target = '_blank'; x.rel = 'noopener noreferrer'; }
+    else if (k.t === 'link') { x = atom(el('a', '', k.label || k.url), k.s); x.href = x.title = k.url; x.target = '_blank'; x.rel = 'noopener noreferrer'; }
     else if (k.t === 'img') { x = atom(el('img'), k.s); x.src = k.url; x.alt = k.label; x.loading = 'lazy'; x.referrerPolicy = 'no-referrer'; }
     else if (k.t === 'ref') {
       const id = resolve(n, k.label);
@@ -287,6 +289,10 @@ function paint() {
       const x = el(k.t === 'hl' ? 'mark' : 'span', k.t === 'hl' ? k.col || 'y' : k.t);
       x.append(mk(k.s, k.is)); put(k.kids, x); x.append(mk(k.ie, k.e));
       return into.append(x);
+    }
+    if (k.t === 'link' && src[k.s] === '[') {
+      const cut = k.s + 1 + k.label.length, x = el('span', 'lnk', k.label);
+      return into.append(mk(k.s, k.s + 1), x, mk(cut, k.e));
     }
     into.append(el('span', { code: 'cod', tag: 'tag', fence: '' }[k.t] ?? 'lnk', src.slice(k.s, k.e)));
   });
@@ -487,6 +493,7 @@ ta.addEventListener('input', () => {
   paint();
   if (id === cur || isDoc(id)) drawFrame();
   suggest();
+  updateBar();
 });
 // Les claviers tactiles n'envoient pas toujours les touches : on intercepte aussi l'effet demandé.
 ta.addEventListener('beforeinput', e => {
@@ -670,6 +677,7 @@ function wrap(m) {
 }
 function updateBar() {
   const bar = $('#bar'), s = ta.selectionStart, e = ta.selectionEnd;
+  offerLabel();
   if (!active || s === e || mouseDown || document.activeElement !== ta || openFence(ta.value, s)) { bar.hidden = true; return; }
   bar.hidden = false;
   if (isTouch()) bar.style.left = bar.style.top = ''; else place(bar, caretRect(s), true);
@@ -682,7 +690,7 @@ function place(pop, r, above) {
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
   pop.style.top = y + 'px';
 }
-function hidePops() { for (const p of ['#bar', '#menu', '#complete']) $(p).hidden = true; comp = null; }
+function hidePops() { for (const p of ['#bar', '#menu', '#complete', '#pill']) $(p).hidden = true; comp = null; }
 
 /* Suggestions après [[ */
 let comp = null;
@@ -712,6 +720,71 @@ function accept(i = comp.i) {
     return [id, from + link.length];
   });
 }
+
+/* Libellé d'un lien : [libellé](adresse) */
+// Liens d'un texte. Pour « Titre https://… », hint est le titre déjà écrit devant l'adresse et from sa position.
+function linksIn(text) {
+  const out = [];
+  (function walk(l) {
+    l.forEach((k, i) => {
+      if (k.kids) return walk(k.kids);
+      if (k.t !== 'link') return;
+      const link = { ...k, named: text[k.s] === '[' && !!k.label && k.label !== k.url }, prev = l[i - 1];
+      if (text[k.s] !== '[' && prev?.t === 'txt') {
+        const raw = text.slice(prev.s, prev.e), nl = raw.lastIndexOf('\n') + 1, hint = raw.slice(nl).replace(/[\s:–—→|>-]+$/, '').trim();
+        if (hint && hint.length <= 120 && (nl || i === 1 || text[prev.s - 1] === '\n')) Object.assign(link, { hint, from: prev.s + raw.indexOf(hint, nl) });
+      }
+      out.push(link);
+    });
+  })(parse(text));
+  return out;
+}
+const linkText = (label, url) => `[${label.replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim()}](${url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`;
+function relink(text, k, label) {
+  const words = s => lower(s).match(/[\p{L}\p{N}]{3,}/gu) || [], known = new Set(words(k.hint || ''));
+  // Le titre écrit devant l'adresse devient le libellé ; un libellé sans rapport le laisse en place.
+  const takes = label && k.hint && (label === k.hint || words(label).some(w => known.has(w)));
+  const head = text.slice(0, takes ? k.from : k.s), tail = text.slice(k.e);
+  if (!label) return head + (/^(\s|$)/.test(tail) ? k.url : `[](${k.url})`) + tail;
+  return head + (head.endsWith('!') ? ' ' : '') + linkText(label, k.url) + tail; // ![…](…) serait une image
+}
+const linkAt = () => active && linksIn(ta.value).find(k => ta.selectionStart >= k.s && /^[^\S\n]*$/.test(ta.value.slice(k.e, Math.max(k.e, ta.selectionStart))));
+function offerLabel() {
+  const pill = $('#pill'), s = ta.selectionStart;
+  const k = s === ta.selectionEnd && !mouseDown && !comp && $('#menu').hidden && document.activeElement === ta && linkAt();
+  pill.hidden = !k;
+  if (!k) return;
+  pill.firstElementChild.textContent = k.named ? 'Modifier le libellé' : 'Ajouter un libellé';
+  const a = caretRect(k.s), b = caretRect(k.e - 1), v = visualViewport, low = (v ? v.offsetTop + v.height : innerHeight) - (isTouch() ? 56 : 0);
+  place(pill, { left: caretRect(Math.min(s, k.e - 1)).left - 20, top: a.top, bottom: b.bottom }, b.bottom + pill.offsetHeight + 10 > low);
+}
+let naming = null;
+function openLabel(id, k) {
+  naming = { id, k, text: N(id).text, back: caret() };
+  hidePops();
+  const box = $('#l-name');
+  box.value = k.named ? k.label : k.hint || '';
+  $('#label h2').textContent = k.named ? 'Modifier le libellé' : 'Ajouter un libellé';
+  $('#label .url').textContent = k.url;
+  previewLabel();
+  $('#label').showModal();
+  box.focus(); box.select();
+}
+function previewLabel() { const { id, k, text } = naming; $('#label .seen').replaceChildren(view({ text: relink(text, k, $('#l-name').value.trim()), links: N(id)?.links || {} })); }
+// « ?. » : une page plus ancienne n'a pas encore cette fenêtre.
+$('#l-name')?.addEventListener('input', previewLabel);
+$('#label form')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const { id, k, text } = naming, now = N(id)?.text, label = $('#l-name').value.trim();
+  const link = now === text ? k : now != null && linksIn(now).find(x => x.url === k.url); // reçu d'un autre appareil entre-temps
+  naming.back = null; active = null;
+  $('#label').close();
+  if (!link) return toast('Ce lien a été modifié ou supprimé entre-temps.');
+  const next = relink(now, link, label);
+  if (next === now) return render();
+  change(() => { touch(id).text = next; });
+});
+$('#label')?.addEventListener('close', () => { if (naming?.back) edit(...naming.back); naming = null; });
 
 /* ───────── Clavier ───────── */
 ta.addEventListener('keydown', e => {
@@ -850,7 +923,7 @@ document.addEventListener('paste', e => {
   const s = ta.selectionStart, t = ta.selectionEnd, v = ta.value;
   if (active && s !== t && /^https?:\/\/\S+$/.test(text.trim()) && !v.slice(s, t).includes('\n')) {
     e.preventDefault();
-    const link = `[${v.slice(s, t)}](${text.trim()})`;
+    const link = linkText(v.slice(s, t), text.trim());
     return setText(v.slice(0, s) + link + v.slice(t), s + link.length);
   }
   const mine = clip && sameText(clip.text, text);
@@ -1015,7 +1088,7 @@ document.addEventListener('mouseup', () => {
   });
 }, true);
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) updateBar(); });
-$('#main').addEventListener('scroll', () => { if (!$('#bar').hidden) updateBar(); $('#menu').hidden = true; });
+$('#main').addEventListener('scroll', () => { if (!$('#bar').hidden || !$('#pill').hidden) updateBar(); $('#menu').hidden = true; });
 
 // Position brute correspondant à un point du texte affiché.
 function rawAt(node, off, box, id) {
@@ -1054,6 +1127,7 @@ const actions = {
   import: importFiles, opml: exportOpml, backup,
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; paintTheme(t); localStorage.setItem('puce.theme', t); },
   'new-doc': () => newDoc(boxOf(cur)), 'new-folder': () => newDoc(boxOf(cur), true),
+  label: () => { const k = linkAt(); if (k) openLabel(active, k); },
   add: () => isBox(cur) ? newDoc(cur) : addTo(cur),
 };
 const keyActions = {
@@ -1121,6 +1195,7 @@ function openMenu(ids, r) {
     n.folder && item('Nouveau document ici', () => newDoc(at)),
     n.folder && item('Nouveau dossier ici', () => newDoc(at, true)),
     !doc && item(n.done ? 'Décocher' : 'Cocher', () => check(ids)),
+    ...(isFixed(at) ? [] : linksIn(n.text).slice(0, 6)).map((k, i, all) => item((k.named ? 'Modifier le libellé' : 'Ajouter un libellé') + (all.length > 1 ? ` : ${k.named ? k.label : k.url.replace(/^https?:\/\/(www\.)?/, '')}` : ''), () => openLabel(at, k))),
     !doc && item('Ajouter une image…', async () => { const f = await chooseFiles('image/*', true); if (f.length) addImages(f, at); }),
     !map && item('Déplacer vers…', () => moveTo(ids)),
     cloud && item(shares.has(at) ? 'Partage en cours…' : 'Partager…', () => openShare(at)),
@@ -1401,7 +1476,6 @@ function broken(e) { // mieux vaut un message clair qu'une page vide où l'on é
   b.onclick = () => location.reload();
   document.body.replaceChildren(el('p', 'broken', 'Puce n\'a pas pu s\'ouvrir correctement. Tes notes sont en sécurité : recharge la page une fois en ligne.'), b);
 }
-addEventListener('DOMContentLoaded', () => start().catch(broken));
 async function start() {
   if (PAGE !== BUILD) { if (!await renew()) throw Error(`page ${PAGE}, scripts ${BUILD}`); return; }
   paintTheme(localStorage.getItem('puce.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));

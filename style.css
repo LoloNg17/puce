@@ -217,6 +217,11 @@ pre .copy { position: absolute; top: 6px; right: 6px; font: 12.5px var(--font); 
 [data-theme="dark"] #menu .bad { color: #ff8fb0; }
 #complete { width: 300px; }
 #complete button { white-space: nowrap; }
+#menu { max-width: min(320px, calc(100vw - 16px)); }
+#pill { padding: 3px; }
+#pill button { padding: 5px 11px; border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--accent); }
+#pill button:hover { background: var(--tint); }
+.touch #pill button { padding: 10px 14px; }
 #drop { position: fixed; z-index: 15; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 #drop::before { content: ""; position: absolute; left: -4px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 #toast {
@@ -348,6 +353,10 @@ button.cell:hover { background: var(--tint); }
   .mini .grid span { font-size: 10.5px; }
 }
 #period { width: min(440px, calc(100vw - 24px)); }
+#label { width: min(440px, calc(100vw - 24px)); }
+#label .url { margin: -6px 0 18px; font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#label .cap { margin: 0 0 5px; font-size: 14px; font-weight: 600; }
+#label .seen { max-height: 130px; overflow: hidden; margin-bottom: 20px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pair input { min-width: 0; }
 #period fieldset { border: 0; margin: 0 0 20px; padding: 0; display: flex; gap: 12px; }
